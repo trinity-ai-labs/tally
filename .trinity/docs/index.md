@@ -16,3 +16,4 @@ tally is a single-crate Rust CLI that counts lines, words and characters like `w
 - `cargo build`
 - `cargo test`
 - `cargo fmt --check && cargo clippy -- -D warnings`
+- Pull requests run the `Checks` workflow (`.github/workflows/checks.yml`): `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`, the same commands as above.

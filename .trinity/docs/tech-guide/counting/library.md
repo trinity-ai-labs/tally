@@ -9,5 +9,6 @@
 - `chars` counts grapheme clusters, `words` counts `unicode_words`.
 - A reader error is returned unchanged.
 - `Counts` implements `AddAssign`, for summing totals across inputs.
+- Memory is bounded by the longest line: an input with no newlines is buffered whole.
 
 Fixture rows in the `tests` module pin the tricky cases (ZWJ sequences, flags, combining marks, Hangul jamo, CRLF, BOM, invalid bytes).
