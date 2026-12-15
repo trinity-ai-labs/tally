@@ -8,6 +8,7 @@ tally is a single-crate Rust CLI that counts lines, words and characters like `w
 - `src/main.rs` owns argument parsing, opening inputs, errors, exit codes and output rendering.
 - Code passes `cargo fmt --check` and `cargo clippy -- -D warnings`; `too_many_lines` and `cognitive_complexity` are warned on in `Cargo.toml`.
 - Tests: [Tests](rules/tests.md).
+- Command-line behaviour: [CLI](tech-guide/counting/cli.md).
 - Counting behaviour: [Counting library](tech-guide/counting/library.md).
 
 ## Commands
