@@ -1,4 +1,7 @@
 //! The pure counting core of tally: no I/O policy lives here.
+//!
+//! Input is read one line at a time, so memory is bounded by the longest
+//! line; an input with no newline is buffered whole.
 
 use std::io::{self, BufRead};
 use unicode_segmentation::UnicodeSegmentation;
@@ -40,7 +43,8 @@ pub struct Tally {
 
 /// Counts lines, words, characters and bytes of `reader`, one line at a time.
 ///
-/// Memory stays flat: a single line buffer is reused. A leading byte order
+/// Memory is bounded by the longest line: one line buffer is reused, and an
+/// input with no newline is buffered whole. A leading byte order
 /// mark counts as bytes only. Invalid UTF-8 is decoded lossily, each invalid
 /// sequence becoming one replacement character, and flagged in the result.
 ///
