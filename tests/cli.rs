@@ -1,0 +1,251 @@
+//! Process-level checks of the binary's I/O, error and exit-code policy.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+
+fn dir(case: &str) -> PathBuf {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-{case}"));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn run(cwd: &Path, args: &[&str], stdin: &[u8]) -> (String, String, i32) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tally"))
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut si = child.stdin.take().unwrap();
+    let data = stdin.to_vec();
+    let w = thread::spawn(move || {
+        let _ = si.write_all(&data);
+    });
+    let out = child.wait_with_output().unwrap();
+    w.join().unwrap();
+    (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+        out.status.code().unwrap(),
+    )
+}
+
+fn fixtures(case: &str) -> PathBuf {
+    let d = dir(case);
+    fs::write(d.join("h.txt"), "hello world\n").unwrap();
+    fs::write(d.join("a.txt"), "ab cd\nef\n").unwrap();
+    d
+}
+
+#[test]
+fn single_file_unpadded() {
+    let d = fixtures("single");
+    assert_eq!(
+        run(&d, &["h.txt"], b""),
+        ("1 2 12 h.txt\n".into(), "".into(), 0)
+    );
+}
+
+#[test]
+fn multiple_files_with_total() {
+    let d = fixtures("multi");
+    let (o, e, c) = run(&d, &["a.txt", "h.txt"], b"");
+    assert_eq!(o, " 2  3  9 a.txt\n 1  2 12 h.txt\n 3  5 21 total\n");
+    assert_eq!((e.as_str(), c), ("", 0));
+}
+
+#[test]
+fn stdin_without_operands() {
+    let d = fixtures("stdin");
+    assert_eq!(
+        run(&d, &[], b"hello world\n"),
+        ("1 2 12\n".into(), "".into(), 0)
+    );
+}
+
+#[test]
+fn dash_reads_stdin_among_files() {
+    let d = fixtures("dash");
+    let (o, _, c) = run(&d, &["h.txt", "-"], b"x\n");
+    assert_eq!(o, " 1  2 12 h.txt\n 1  1  2 -\n 2  3 14 total\n");
+    assert_eq!(c, 0);
+}
+
+#[test]
+fn bytes_flag() {
+    let d = fixtures("bytes");
+    assert_eq!(run(&d, &["--bytes", "h.txt"], b"").0, "1 2 12 12 h.txt\n");
+}
+
+#[test]
+fn json_output() {
+    let d = fixtures("json");
+    let (o, _, c) = run(&d, &["--json", "h.txt"], b"");
+    assert_eq!(
+        o,
+        "{\"files\":[{\"name\":\"h.txt\",\"lines\":1,\"words\":2,\"chars\":12}],\"total\":{\"lines\":1,\"words\":2,\"chars\":12}}\n"
+    );
+    assert_eq!(c, 0);
+}
+
+#[test]
+fn json_with_missing_file() {
+    let d = fixtures("jsonmiss");
+    let (o, e, c) = run(&d, &["--json", "--bytes", "a.txt", "missing.txt"], b"");
+    assert_eq!(
+        o,
+        "{\"files\":[{\"name\":\"a.txt\",\"lines\":2,\"words\":3,\"chars\":9,\"bytes\":9},{\"name\":\"missing.txt\",\"error\":\"No such file or directory\"}],\"total\":{\"lines\":2,\"words\":3,\"chars\":9,\"bytes\":9}}\n"
+    );
+    assert_eq!(e, "tally: missing.txt: No such file or directory\n");
+    assert_eq!(c, 1);
+}
+
+#[test]
+fn text_missing_file_continues() {
+    let d = fixtures("textmiss");
+    let (o, e, c) = run(&d, &["a.txt", "missing.txt"], b"");
+    assert_eq!(o, "2 3 9 a.txt\n2 3 9 total\n");
+    assert_eq!(e, "tally: missing.txt: No such file or directory\n");
+    assert_eq!(c, 1);
+}
+
+#[test]
+fn directory_operand() {
+    let d = fixtures("dirop");
+    fs::create_dir(d.join("sub")).unwrap();
+    let (o, e, c) = run(&d, &["sub"], b"");
+    assert_eq!((o.as_str(), c), ("", 1));
+    assert_eq!(e, "tally: sub: Is a directory\n");
+}
+
+#[test]
+fn invalid_utf8_warns_once() {
+    let d = dir("badutf");
+    fs::write(d.join("bad.txt"), b"a \xff\n").unwrap();
+    let (o, e, c) = run(&d, &["bad.txt"], b"");
+    assert_eq!(o, "1 1 4 bad.txt\n");
+    assert_eq!(e, "tally: bad.txt: invalid UTF-8, replaced with U+FFFD\n");
+    assert_eq!(c, 0);
+}
+
+#[test]
+fn version_help_and_bad_flag() {
+    let d = dir("meta");
+    let (o, _, c) = run(&d, &["--version"], b"");
+    assert!(o.contains(env!("CARGO_PKG_VERSION")));
+    assert_eq!(c, 0);
+    let (o, _, c) = run(&d, &["--help"], b"");
+    for s in ["FILES", "--bytes", "--json", "--version"] {
+        assert!(o.contains(s), "help lacks {s}");
+    }
+    assert_eq!(c, 0);
+    assert_eq!(run(&d, &["--no-such-flag"], b"").2, 2);
+}
+
+#[test]
+fn broken_pipe_exits_quietly() {
+    let d = fixtures("pipe");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tally"))
+        .current_dir(&d)
+        .args(["--json"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    let mut si = child.stdin.take().unwrap();
+    let w = thread::spawn(move || {
+        for _ in 0..200_000 {
+            if si.write_all(b"line of text\n").is_err() {
+                break;
+            }
+        }
+    });
+    let mut err = String::new();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut err)
+        .unwrap();
+    let status = child.wait().unwrap();
+    w.join().unwrap();
+    assert_eq!(status.code(), Some(0));
+    assert!(!err.contains("panicked"), "{err}");
+}
+
+#[test]
+fn stdin_json_invalid_utf8() {
+    let d = fixtures("stdinjson");
+    let (o, e, c) = run(&d, &["--bytes", "--json"], b"a\xFFb\n");
+    assert_eq!(
+        o,
+        "{\"files\":[{\"name\":\"-\",\"lines\":1,\"words\":2,\"chars\":4,\"bytes\":4}],\"total\":{\"lines\":1,\"words\":2,\"chars\":4,\"bytes\":4}}\n"
+    );
+    assert_eq!(e, "tally: -: invalid UTF-8, replaced with U+FFFD\n");
+    assert_eq!(c, 0);
+}
+
+#[test]
+fn invalid_stdin_warns_once() {
+    let d = fixtures("warnonce");
+    let (_, e, c) = run(&d, &[], b"a\xFF\nb\xFF\nc\xFF\n");
+    assert_eq!(e.lines().filter(|l| l.contains("invalid UTF-8")).count(), 1);
+    assert_eq!(c, 0);
+}
+
+#[test]
+fn broken_pipe_text_path_mid_output() {
+    let d = fixtures("pipemid");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tally"))
+        .current_dir(&d)
+        .args(vec!["h.txt"; 10_000])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut so = child.stdout.take().unwrap();
+    let mut head = [0u8; 256];
+    so.read_exact(&mut head).unwrap();
+    drop(so);
+    let mut err = String::new();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut err)
+        .unwrap();
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(0));
+    assert_eq!(err, "");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn non_utf8_file_name_is_counted() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let d = dir("nonutf8name");
+    let name = OsStr::from_bytes(b"a\xFFb.txt");
+    fs::write(d.join(name), "hi\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_tally"))
+        .current_dir(&d)
+        .arg(name)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "1 1 3 a\u{FFFD}b.txt\n"
+    );
+    assert_eq!(out.stderr, b"");
+    assert_eq!(out.status.code(), Some(0));
+}
