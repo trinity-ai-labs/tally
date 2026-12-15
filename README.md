@@ -41,7 +41,7 @@ With two or more operands the numbers share one column width and a `total` row f
 
 The library (`src/lib.rs`) exports:
 
-- `count(reader: impl BufRead) -> io::Result<Tally>`: streams the input one line at a time with a reused buffer, so memory is bounded by the longest line.
+- `count(reader: impl BufRead) -> io::Result<Tally>`: streams the input one line at a time with a reused buffer, so memory is bounded by the longest line, and an input with no newline is buffered whole.
 - `Tally { counts: Counts, invalid_utf8: bool }`.
 - `Counts { lines, words, chars, bytes }` (all `u64`), which supports `+=`.
 

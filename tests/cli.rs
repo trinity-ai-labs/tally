@@ -180,3 +180,72 @@ fn broken_pipe_exits_quietly() {
     assert_eq!(status.code(), Some(0));
     assert!(!err.contains("panicked"), "{err}");
 }
+
+#[test]
+fn stdin_json_invalid_utf8() {
+    let d = fixtures("stdinjson");
+    let (o, e, c) = run(&d, &["--bytes", "--json"], b"a\xFFb\n");
+    assert_eq!(
+        o,
+        "{\"files\":[{\"name\":\"-\",\"lines\":1,\"words\":2,\"chars\":4,\"bytes\":4}],\"total\":{\"lines\":1,\"words\":2,\"chars\":4,\"bytes\":4}}\n"
+    );
+    assert_eq!(e, "tally: -: invalid UTF-8, replaced with U+FFFD\n");
+    assert_eq!(c, 0);
+}
+
+#[test]
+fn invalid_stdin_warns_once() {
+    let d = fixtures("warnonce");
+    let (_, e, c) = run(&d, &[], b"a\xFF\nb\xFF\nc\xFF\n");
+    assert_eq!(e.lines().filter(|l| l.contains("invalid UTF-8")).count(), 1);
+    assert_eq!(c, 0);
+}
+
+#[test]
+fn broken_pipe_text_path_mid_output() {
+    let d = fixtures("pipemid");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tally"))
+        .current_dir(&d)
+        .args(vec!["h.txt"; 10_000])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut so = child.stdout.take().unwrap();
+    let mut head = [0u8; 256];
+    so.read_exact(&mut head).unwrap();
+    drop(so);
+    let mut err = String::new();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut err)
+        .unwrap();
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(0));
+    assert_eq!(err, "");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn non_utf8_file_name_is_counted() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let d = dir("nonutf8name");
+    let name = OsStr::from_bytes(b"a\xFFb.txt");
+    fs::write(d.join(name), "hi\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_tally"))
+        .current_dir(&d)
+        .arg(name)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "1 1 3 a\u{FFFD}b.txt\n"
+    );
+    assert_eq!(out.stderr, b"");
+    assert_eq!(out.status.code(), Some(0));
+}

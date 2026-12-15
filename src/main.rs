@@ -2,6 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, ErrorKind, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
@@ -13,8 +14,8 @@ use tally::{Counts, Tally, count};
 #[command(version, about)]
 struct Args {
     /// Files to count; reads standard input when none are given, and `-` means standard input
-    #[arg(value_name = "FILES")]
-    files: Vec<String>,
+    #[arg(value_name = "FILES", value_parser = clap::value_parser!(PathBuf))]
+    files: Vec<PathBuf>,
     /// Also report the byte count
     #[arg(long)]
     bytes: bool,
@@ -75,8 +76,8 @@ fn reason(e: &io::Error) -> String {
     s
 }
 
-fn count_input(name: &str) -> Result<Tally, String> {
-    if name == "-" {
+fn count_input(name: &Path) -> Result<Tally, String> {
+    if name.as_os_str() == "-" {
         return count(io::stdin().lock()).map_err(|e| reason(&e));
     }
     let meta = fs::metadata(name).map_err(|e| reason(&e))?;
@@ -88,27 +89,39 @@ fn count_input(name: &str) -> Result<Tally, String> {
 }
 
 /// Count every input, warning on stderr as each one is read.
-fn read_all(files: &[String]) -> Vec<Entry> {
-    let inputs: Vec<(Option<String>, String)> = if files.is_empty() {
-        vec![(None, "-".to_string())]
+fn read_all(files: &[PathBuf]) -> Vec<Entry> {
+    let inputs: Vec<(Option<String>, PathBuf)> = if files.is_empty() {
+        vec![(None, PathBuf::from("-"))]
     } else {
-        files.iter().map(|f| (Some(f.clone()), f.clone())).collect()
+        files
+            .iter()
+            .map(|f| (Some(f.to_string_lossy().into_owned()), f.clone()))
+            .collect()
     };
     inputs
         .into_iter()
-        .map(|(shown, name)| match count_input(&name) {
-            Ok(t) => {
-                if t.invalid_utf8 {
-                    eprintln!("tally: {name}: invalid UTF-8, replaced with U+FFFD");
+        .map(|(shown, path)| {
+            let display = path.to_string_lossy().into_owned();
+            match count_input(&path) {
+                Ok(t) => {
+                    if t.invalid_utf8 {
+                        let _ = writeln!(
+                            io::stderr(),
+                            "tally: {display}: invalid UTF-8, replaced with U+FFFD"
+                        );
+                    }
+                    Entry::Counted(Row {
+                        name: shown,
+                        counts: t.counts,
+                    })
                 }
-                Entry::Counted(Row {
-                    name: shown,
-                    counts: t.counts,
-                })
-            }
-            Err(error) => {
-                eprintln!("tally: {name}: {error}");
-                Entry::Failed { name, error }
+                Err(error) => {
+                    let _ = writeln!(io::stderr(), "tally: {display}: {error}");
+                    Entry::Failed {
+                        name: display,
+                        error,
+                    }
+                }
             }
         })
         .collect()
@@ -235,7 +248,7 @@ fn main() -> ExitCode {
         Ok(()) => {}
         Err(e) if e.kind() == ErrorKind::BrokenPipe => return ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("tally: write error: {e}");
+            let _ = writeln!(io::stderr(), "tally: write error: {e}");
             return ExitCode::from(1);
         }
     }
