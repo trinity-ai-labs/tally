@@ -1,0 +1,10 @@
+# CLI
+
+The binary ([`src/main.rs`](../../../../src/main.rs)) turns operands into counts and output; counting itself stays in the [library](library.md).
+
+- Operands are files, or `-` for standard input; with none, standard input is read.
+- A file that cannot be read is reported on stderr as `tally: <name>: <reason>`, the other inputs are still counted, and the total covers the successes.
+- Two or more operands print a `total` row with one shared column width.
+- `--json` prints one line with `files` and `total`; a failed file appears with `error`; `bytes` appears only with `--bytes`.
+- Exit codes: `0` all counted, `1` an input or the output failed, `2` usage error.
+- End-to-end behaviour is covered by `tests/cli.rs`, run with `cargo test --test cli`.
