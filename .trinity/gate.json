@@ -1,0 +1,9 @@
+{
+  "domains": [],
+  "rules": [],
+  "spine": [],
+  "commands": {
+    "full": "cargo test",
+    "check": "cargo fmt --check && cargo clippy -- -D warnings"
+  }
+}
