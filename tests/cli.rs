@@ -227,3 +227,25 @@ fn broken_pipe_text_path_mid_output() {
     assert_eq!(status.code(), Some(0));
     assert_eq!(err, "");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn non_utf8_file_name_is_counted() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let d = dir("nonutf8name");
+    let name = OsStr::from_bytes(b"a\xFFb.txt");
+    fs::write(d.join(name), "hi\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_tally"))
+        .current_dir(&d)
+        .arg(name)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "1 1 3 a\u{FFFD}b.txt\n"
+    );
+    assert_eq!(out.stderr, b"");
+    assert_eq!(out.status.code(), Some(0));
+}
