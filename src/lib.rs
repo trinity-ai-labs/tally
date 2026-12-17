@@ -791,6 +791,13 @@ mod tests {
                 marks(9),
                 marks(3)
             ),
+            // The character that decides GB9c, GB11 or word-ness sits inside a
+            // run of marks, neither first nor last.
+            format!("\u{915}\u{301}\u{94D}{}\u{915}", marks(9)),
+            format!("\u{915}\u{94D}\u{200C}{}\u{915}", marks(9)),
+            format!("\u{1F44D}\u{301}\u{200D}{}\u{200D}\u{1F44D}", marks(9)),
+            format!("\u{1F44D}\u{301}\u{93E}{}\u{200D}\u{1F44D}", marks(9)),
+            format!("x !\u{301}\u{5B0}{} y", marks(9)),
             " \u{600}a \u{600}\u{600}1".to_owned(),
             "  \u{301}  \t x".to_owned(),
             "a\u{AD}\u{AD}\u{AD}\u{AD}b".to_owned(),
