@@ -235,17 +235,7 @@ fn non_utf8_file_name_is_counted() {
     use std::os::unix::ffi::OsStrExt;
     let d = dir("nonutf8name");
     let name = OsStr::from_bytes(b"a\xFFb.txt");
-    if let Err(e) = fs::write(d.join(name), "hi\n") {
-        let refused = matches!(
-            e.kind(),
-            std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::InvalidInput
-        ) || matches!(e.raw_os_error(), Some(1) | Some(92));
-        if refused {
-            eprintln!("skipping: filesystem refuses non-UTF-8 names: {e}");
-            return;
-        }
-        panic!("unexpected write error: {e}");
-    }
+    fs::write(d.join(name), "hi\n").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tally"))
         .current_dir(&d)
         .arg(name)
