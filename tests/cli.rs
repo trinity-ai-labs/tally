@@ -228,14 +228,17 @@ fn broken_pipe_text_path_mid_output() {
     assert_eq!(err, "");
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn non_utf8_file_name_is_counted() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
     let d = dir("nonutf8name");
     let name = OsStr::from_bytes(b"a\xFFb.txt");
-    fs::write(d.join(name), "hi\n").unwrap();
+    if let Err(e) = fs::write(d.join(name), "hi\n") {
+        eprintln!("skipped: filesystem rejects non-UTF-8 file names ({e})");
+        return;
+    }
     let out = Command::new(env!("CARGO_BIN_EXE_tally"))
         .current_dir(&d)
         .arg(name)
@@ -248,4 +251,24 @@ fn non_utf8_file_name_is_counted() {
     );
     assert_eq!(out.stderr, b"");
     assert_eq!(out.status.code(), Some(0));
+}
+
+// Recurred: a warning written to a closed stderr via `eprintln!` panicked
+// (exit 101). The process must report the missing file and exit 1 instead.
+#[test]
+fn closed_stderr_does_not_panic() {
+    let d = dir("closedstderr");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tally"))
+        .current_dir(&d)
+        .args(["-", "missing-file"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Drop the read end of stderr while the child still waits on stdin.
+    drop(child.stderr.take());
+    drop(child.stdin.take());
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
 }
