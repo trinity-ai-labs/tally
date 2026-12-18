@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.1 - 2026-12-18
+
+### Improved
+
+#### Memory use no longer depends on line length
+
+`tally` now reads its input in fixed 64 KiB chunks instead of one line at a time. Before, a file with no newlines, or one very long line, was held in memory whole. Now memory stays flat whatever the input looks like: minified JSON, a single-line log dump, or megabytes of binary-ish text piped through stdin all count in a small, fixed footprint.
+
+#### Counts stay exactly the same
+
+Line, word, character and byte totals match what earlier versions reported. That includes cases where a word, an emoji sequence, a flag, a combining accent or a multi-byte UTF-8 character falls across a chunk boundary. Contractions like `can't` and numbers like `3.14` are still one word each. A leading byte order mark still counts as bytes only. Invalid UTF-8 is still decoded with one replacement character per bad sequence and still flagged. Even a single unbroken token, such as megabytes of letters or a long run of combining marks after one base character, is counted exactly without being buffered.
+
+### For library users
+
+The signature of `count(reader: impl BufRead) -> io::Result<Tally>` has not changed, and neither have `Tally` and `Counts`. Only its memory behavior is different: memory is now limited to the chunk size plus a small, capped carry of text whose boundaries are still undecided, instead of the longest line. The README and the crate docs now describe this.
+
 ## 0.1.0 - 2026-12-15
 
 ### Highlights
