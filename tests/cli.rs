@@ -138,7 +138,7 @@ fn invalid_utf8_warns_once() {
 fn version_help_and_bad_flag() {
     let d = dir("meta");
     let (o, _, c) = run(&d, &["--version"], b"");
-    assert!(o.contains(env!("CARGO_PKG_VERSION")));
+    assert_eq!(o, concat!("tally ", env!("CARGO_PKG_VERSION"), "\n"));
     assert_eq!(c, 0);
     let (o, _, c) = run(&d, &["--help"], b"");
     for s in ["FILES", "--bytes", "--json", "--version"] {
