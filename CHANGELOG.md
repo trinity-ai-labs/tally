@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 - 2026-12-18
+
+### No user-facing changes
+
+This release changes one test and nothing in `tally` itself. Commands, options and output are the same as before, so there is nothing to adjust when you upgrade.
+
+The test for `tally --version` now requires the exact output: the name `tally`, a space, the version number and a newline. Previously, any output that contained the version number passed. If you have scripts that read the version line, an accidental change to its format will now fail the test suite.
+
 ## 0.1.1 - 2026-12-18
 
 ### Improved
