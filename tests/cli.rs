@@ -253,6 +253,19 @@ fn non_utf8_file_name_is_counted() {
     assert_eq!(out.status.code(), Some(0));
 }
 
+// Invisible and costly: a file name holding a backslash and a colon must be
+// printed verbatim; escaping or splitting it would corrupt output silently.
+#[cfg(unix)]
+#[test]
+fn backslash_and_colon_file_name_is_listed_exactly() {
+    let d = dir("backslashcolonname");
+    fs::write(d.join(r"a\b:c.txt"), "hello world\n").unwrap();
+    let (out, err, code) = run(&d, &[r"a\b:c.txt"], b"");
+    assert_eq!(out, "1 2 12 a\\b:c.txt\n");
+    assert_eq!(err, "");
+    assert_eq!(code, 0);
+}
+
 // Recurred: a warning written to a closed stderr via `eprintln!` panicked
 // (exit 101). The process must report the missing file and exit 1 instead.
 #[test]
