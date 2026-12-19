@@ -272,3 +272,27 @@ fn closed_stderr_does_not_panic() {
     let out = child.wait_with_output().unwrap();
     assert_eq!(out.status.code(), Some(1));
 }
+
+// Invisible and costly: folding or deduplicating operand names would miscount
+// with no visible error. Skips on case-insensitive filesystems.
+#[test]
+fn case_distinct_file_names_are_both_counted() {
+    let d = dir("casenames");
+    fs::write(d.join("Readme.md"), "hello world\n").unwrap();
+    fs::write(d.join("README.md"), "ab cd\nef\n").unwrap();
+    let names: Vec<_> = fs::read_dir(&d)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    if !(names.iter().any(|n| n == "Readme.md") && names.iter().any(|n| n == "README.md")) {
+        eprintln!("skipped: filesystem is case-insensitive (Readme.md and README.md are one file)");
+        return;
+    }
+    let (out, err, code) = run(&d, &["Readme.md", "README.md"], b"");
+    assert_eq!(
+        out,
+        " 1  2 12 Readme.md\n 2  3  9 README.md\n 3  5 21 total\n"
+    );
+    assert_eq!(err, "");
+    assert_eq!(code, 0);
+}
