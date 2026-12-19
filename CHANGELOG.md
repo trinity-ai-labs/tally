@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.4 - 2026-12-18
+
+### No user-facing changes
+
+This release changes nothing in how tally behaves. Your commands, output and exit codes stay the same.
+
+### Under the hood
+
+The only change is a new automated test for file names that contain a backslash and a colon. On Unix systems, tally already counts a file named `a\b:c.txt` and prints that name exactly as it is. The test now guards that behavior, so a later change that escapes, splits or rewrites such a name will fail the test.
+
 ## 0.1.3 - 2026-12-18
 
 ### No user-facing changes
