@@ -141,7 +141,7 @@ fn version_help_and_bad_flag() {
     assert_eq!(o, concat!("tally ", env!("CARGO_PKG_VERSION"), "\n"));
     assert_eq!(c, 0);
     let (o, _, c) = run(&d, &["--help"], b"");
-    for s in ["FILES", "--bytes", "--json", "--version"] {
+    for s in ["FILES", "--bytes", "--json", "--no-total", "--version"] {
         assert!(o.contains(s), "help lacks {s}");
     }
     assert_eq!(c, 0);
@@ -308,4 +308,60 @@ fn case_distinct_file_names_are_both_counted() {
     );
     assert_eq!(err, "");
     assert_eq!(code, 0);
+}
+
+// Invisible and costly: a wrong width or dropped row silently corrupts piped output.
+#[test]
+fn no_total_two_operands() {
+    let d = fixtures("nt2");
+    let (o, e, c) = run(&d, &["--no-total", "a.txt", "h.txt"], b"");
+    assert_eq!(o, " 2  3  9 a.txt\n 1  2 12 h.txt\n");
+    assert_eq!(e, "");
+    assert_eq!(c, 0);
+}
+
+// Invisible and costly: a hidden total must not widen the printed columns.
+#[test]
+fn no_total_width_from_printed_rows() {
+    let d = fixtures("ntw");
+    let (o, _, _) = run(&d, &["--no-total", "a.txt", "a.txt"], b"");
+    assert_eq!(o, "2 3 9 a.txt\n2 3 9 a.txt\n");
+}
+
+// Invisible and costly: single input output must stay unchanged for pipelines.
+#[test]
+fn no_total_single_and_stdin() {
+    let d = fixtures("nts");
+    let (o, _, _) = run(&d, &["--no-total", "h.txt"], b"");
+    assert_eq!(o, "1 2 12 h.txt\n");
+    let (o, _, _) = run(&d, &["--no-total"], b"hello world\n");
+    assert_eq!(o, "1 2 12\n");
+}
+
+// Invisible and costly: the bytes column must stay aligned without a total.
+#[test]
+fn no_total_with_bytes() {
+    let d = fixtures("ntb");
+    let (o, _, _) = run(&d, &["--no-total", "--bytes", "a.txt", "h.txt"], b"");
+    assert_eq!(o, " 2  3  9  9 a.txt\n 1  2 12 12 h.txt\n");
+}
+
+// Invisible and costly: a changed JSON shape silently breaks consumers.
+#[test]
+fn no_total_json_unchanged() {
+    let d = fixtures("ntj");
+    let (a, _, _) = run(&d, &["--json", "--no-total", "a.txt", "h.txt"], b"");
+    let (b, _, _) = run(&d, &["--json", "a.txt", "h.txt"], b"");
+    assert_eq!(a, b);
+    assert!(a.contains("\"total\""));
+}
+
+// Invisible and costly: a failed operand must not change rows, width or exit status.
+#[test]
+fn no_total_missing_file() {
+    let d = fixtures("ntm");
+    let (o, e, c) = run(&d, &["--no-total", "a.txt", "missing.txt"], b"");
+    assert_eq!(o, "2 3 9 a.txt\n");
+    assert_eq!(e, "tally: missing.txt: No such file or directory\n");
+    assert_eq!(c, 1);
 }

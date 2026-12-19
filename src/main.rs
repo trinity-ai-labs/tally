@@ -22,6 +22,9 @@ struct Args {
     /// Write the result as one JSON object
     #[arg(long)]
     json: bool,
+    /// Leave the total row out of text output
+    #[arg(long)]
+    no_total: bool,
 }
 
 /// One counted input: its display name (`None` for implicit stdin) and its counts.
@@ -152,10 +155,11 @@ fn render_text<W: Write>(
     out: &mut W,
     rows: &[&Row],
     total: Option<&Counts>,
+    pad: bool,
     bytes: bool,
 ) -> io::Result<()> {
-    // Numbers share one column width only when a total row prints; a lone row is unpadded.
-    let width = if total.is_some() {
+    // Numbers share one column width with two or more operands; a lone row is unpadded.
+    let width = if pad {
         rows.iter()
             .map(|r| &r.counts)
             .chain(total)
@@ -227,8 +231,9 @@ fn write_output(args: &Args, entries: &[Entry], total: &Counts) -> io::Result<()
                 Entry::Failed { .. } => None,
             })
             .collect();
-        let total = (args.files.len() >= 2).then_some(total);
-        render_text(&mut out, &rows, total, args.bytes)?;
+        let multi = args.files.len() >= 2;
+        let total = (multi && !args.no_total).then_some(total);
+        render_text(&mut out, &rows, total, multi, args.bytes)?;
     }
     out.flush()
 }
