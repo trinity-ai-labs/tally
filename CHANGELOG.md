@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3 - 2026-12-18
+
+### No user-facing changes
+
+This release adds one automated test and leaves tally itself unchanged, so its commands, counts and output are the same as before.
+
+The new test covers files whose names differ only by case. When you pass both `Readme.md` and `README.md`, tally counts each one, lists it on its own line under the name you gave, and includes both in the total. The test guards against a later change that merges the two names and miscounts without showing an error. It skips itself on case-insensitive filesystems, where the two names refer to a single file.
+
 ## 0.1.2 - 2026-12-18
 
 ### No user-facing changes
