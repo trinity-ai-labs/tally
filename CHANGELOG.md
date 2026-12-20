@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 - 2026-12-20
+
+### New
+
+**Per-file counts without the total row.** Pass `--no-total` when counting two or more files and `tally` prints only the per-file rows, so you no longer have to strip the `total` line before piping the output elsewhere.
+
+```sh
+tally --no-total a.txt h.txt
+```
+
+The remaining rows stay aligned, with column widths set by the rows that print, so a large hidden total never adds extra padding. The flag also works with `--bytes`.
+
+Only the total row goes away. A file that can't be read is still reported on stderr, and `tally` still exits with status `1`. Output for a single file or standard input is the same with or without the flag, since neither prints a total.
+
+`--json` ignores `--no-total`: JSON output keeps its `total` field, so anything that parses it is unaffected.
+
 ## 0.1.4 - 2026-12-18
 
 ### No user-facing changes
