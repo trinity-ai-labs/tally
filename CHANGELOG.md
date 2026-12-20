@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 - 2026-12-20
+
+### New
+
+#### Sort the per-file rows
+
+`--sort KEY` lets you choose the order of tally's per-file rows. Use `lines`, `words` or `bytes` to put the largest files first, or `name` for an alphabetical list. Without the flag, rows stay in the order you listed the files.
+
+```
+tally --sort lines a.txt h.txt
+```
+
+Files that tie keep the order you gave them, and the `total` row stays last. You can combine `--sort` with `--no-total` to get only the sorted rows. Sorting by `bytes` does not add a bytes column, so pass `--bytes` as well if you want to see the numbers.
+
+Name sorting is case-sensitive and goes by code point, so `B.txt` comes before `a.txt`, and `é.txt` comes after both.
+
+#### The same order in JSON
+
+With `--json`, the `files` array follows the order you asked for, so scripts don't have to sort it themselves. When you use `--sort`, any inputs that could not be read come after the counted ones, in the order you listed them.
+
+#### Accepted values
+
+Keys must be lowercase and one of the four above. Anything else, such as `--sort chars`, `--sort LINES` or `--sort` with no key, is a usage error and exits with code 2.
+
 ## 0.2.0 - 2026-12-20
 
 ### New
