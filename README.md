@@ -26,10 +26,13 @@ cat h.txt | tally           # reads standard input: 1 2 12
 tally a.txt -               # `-` reads standard input among the files
 tally --bytes h.txt         # adds a bytes column
 tally --json a.txt h.txt    # {"files":[...],"total":{...}} on one line
+tally --no-total a.txt h.txt   # rows only, no total row
 tally --version
 ```
 
 With two or more operands the numbers share one column width and a `total` row follows. A file that cannot be read (missing, a directory, unreadable) is reported on stderr as `tally: <name>: <reason>`, the remaining inputs are still counted, and the total covers the inputs that succeeded. In `--json` output such a file appears as `{"name":...,"error":...}`; `bytes` appears only with `--bytes`.
+
+`--no-total` leaves the `total` row out of text output; the columns stay aligned from the rows that print. `--json` ignores it and keeps its `total`.
 
 ## Exit codes
 
