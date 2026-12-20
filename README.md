@@ -27,12 +27,15 @@ tally a.txt -               # `-` reads standard input among the files
 tally --bytes h.txt         # adds a bytes column
 tally --json a.txt h.txt    # {"files":[...],"total":{...}} on one line
 tally --no-total a.txt h.txt   # rows only, no total row
+tally --sort lines a.txt h.txt   # largest first
 tally --version
 ```
 
 With two or more operands the numbers share one column width and a `total` row follows. A file that cannot be read (missing, a directory, unreadable) is reported on stderr as `tally: <name>: <reason>`, the remaining inputs are still counted, and the total covers the inputs that succeeded. In `--json` output such a file appears as `{"name":...,"error":...}`; `bytes` appears only with `--bytes`.
 
 `--no-total` leaves the `total` row out of text output; the columns stay aligned from the rows that print. `--json` ignores it and keeps its `total`.
+
+`--sort KEY` orders the per-file rows by `lines`, `words`, `bytes` (all largest first) or `name` (code point order, case-sensitive). Ties keep operand order, the `total` row stays last, `--no-total` still applies, and `--sort bytes` adds no bytes column (use `--bytes`). In `--json`, inputs that failed come after the counted ones, in operand order.
 
 ## Exit codes
 

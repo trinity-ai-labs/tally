@@ -5,7 +5,9 @@ use std::io::{self, BufReader, BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::Parser;
+use std::cmp::Reverse;
+
+use clap::{Parser, ValueEnum};
 use serde::Serialize;
 use tally::{Counts, Tally, count};
 
@@ -25,6 +27,18 @@ struct Args {
     /// Leave the total row out of text output
     #[arg(long)]
     no_total: bool,
+    /// Order per-file rows by KEY (lines, words and bytes largest first; name A to Z)
+    #[arg(long, value_name = "KEY")]
+    sort: Option<SortKey>,
+}
+
+/// What `--sort` orders the per-file rows by.
+#[derive(Clone, Copy, ValueEnum)]
+enum SortKey {
+    Lines,
+    Words,
+    Bytes,
+    Name,
 }
 
 /// One counted input: its display name (`None` for implicit stdin) and its counts.
@@ -128,6 +142,25 @@ fn read_all(files: &[PathBuf]) -> Vec<Entry> {
             }
         })
         .collect()
+}
+
+/// Order counted rows by `key` (ties keep operand order); failed inputs follow in operand order.
+fn sort_entries(entries: Vec<Entry>, key: SortKey) -> Vec<Entry> {
+    let mut rows = Vec::new();
+    let mut failed = Vec::new();
+    for e in entries {
+        match e {
+            Entry::Counted(r) => rows.push(r),
+            f @ Entry::Failed { .. } => failed.push(f),
+        }
+    }
+    match key {
+        SortKey::Lines => rows.sort_by_key(|r| Reverse(r.counts.lines)),
+        SortKey::Words => rows.sort_by_key(|r| Reverse(r.counts.words)),
+        SortKey::Bytes => rows.sort_by_key(|r| Reverse(r.counts.bytes)),
+        SortKey::Name => rows.sort_by_key(|r| r.name.clone().unwrap_or_else(|| "-".to_string())),
+    }
+    rows.into_iter().map(Entry::Counted).chain(failed).collect()
 }
 
 fn digits(n: u64) -> usize {
@@ -240,7 +273,10 @@ fn write_output(args: &Args, entries: &[Entry], total: &Counts) -> io::Result<()
 
 fn main() -> ExitCode {
     let args = Args::parse();
-    let entries = read_all(&args.files);
+    let mut entries = read_all(&args.files);
+    if let Some(key) = args.sort {
+        entries = sort_entries(entries, key);
+    }
     let mut total = Counts::default();
     let mut failed = false;
     for e in &entries {
