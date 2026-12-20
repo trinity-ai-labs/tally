@@ -141,11 +141,141 @@ fn version_help_and_bad_flag() {
     assert_eq!(o, concat!("tally ", env!("CARGO_PKG_VERSION"), "\n"));
     assert_eq!(c, 0);
     let (o, _, c) = run(&d, &["--help"], b"");
-    for s in ["FILES", "--bytes", "--json", "--no-total", "--version"] {
+    for s in [
+        "FILES",
+        "--bytes",
+        "--json",
+        "--no-total",
+        "--sort",
+        "lines",
+        "words",
+        "bytes",
+        "name",
+        "--version",
+    ] {
         assert!(o.contains(s), "help lacks {s}");
     }
     assert_eq!(c, 0);
     assert_eq!(run(&d, &["--no-such-flag"], b"").2, 2);
+}
+
+fn sortfix(case: &str) -> PathBuf {
+    let d = dir(case);
+    fs::write(d.join("b.txt"), "x\n\n\n").unwrap();
+    fs::write(d.join("a.txt"), "one two three four\n").unwrap();
+    fs::write(d.join("c.txt"), format!("{}\nb\n", "a".repeat(30))).unwrap();
+    d
+}
+
+fn names(out: &str) -> Vec<&str> {
+    out.lines()
+        .map(|l| l.split(' ').next_back().unwrap())
+        .collect()
+}
+
+#[test]
+fn sort_keys_order_text_rows() {
+    let d = sortfix("sort-text");
+    let f = ["b.txt", "a.txt", "c.txt"];
+    let go = |k: &str, extra: &[&str]| {
+        let mut a = vec!["--sort", k];
+        a.extend_from_slice(extra);
+        a.extend_from_slice(&f);
+        run(&d, &a, b"").0
+    };
+    assert_eq!(
+        names(&go("lines", &[])),
+        ["b.txt", "c.txt", "a.txt", "total"]
+    );
+    assert_eq!(
+        names(&go("words", &[])),
+        ["a.txt", "c.txt", "b.txt", "total"]
+    );
+    let bytes = go("bytes", &[]);
+    assert_eq!(names(&bytes), ["c.txt", "a.txt", "b.txt", "total"]);
+    assert_eq!(bytes.lines().next().unwrap().split_whitespace().count(), 4);
+    assert_eq!(
+        names(&go("name", &[])),
+        ["a.txt", "b.txt", "c.txt", "total"]
+    );
+    assert_eq!(
+        go("bytes", &["--bytes"])
+            .lines()
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .count(),
+        5
+    );
+    assert_eq!(
+        names(&go("lines", &["--no-total"])),
+        ["b.txt", "c.txt", "a.txt"]
+    );
+}
+
+#[test]
+fn sort_bytes_not_chars_and_name_code_point() {
+    let d = dir("sort-bytes");
+    fs::write(d.join("e.txt"), "ééé\n").unwrap();
+    fs::write(d.join("f.txt"), "abcde\n").unwrap();
+    let (o, _, _) = run(&d, &["--sort", "bytes", "f.txt", "e.txt"], b"");
+    assert_eq!(names(&o), ["e.txt", "f.txt", "total"]);
+    for n in ["é.txt", "a.txt", "B.txt"] {
+        fs::write(d.join(n), "x\n").unwrap();
+    }
+    let (o, _, _) = run(&d, &["--sort", "name", "é.txt", "a.txt", "B.txt"], b"");
+    assert_eq!(names(&o), ["B.txt", "a.txt", "é.txt", "total"]);
+    let (o, _, _) = run(&d, &["--sort", "lines", "é.txt", "a.txt"], b"");
+    assert_eq!(names(&o), ["é.txt", "a.txt", "total"]);
+}
+
+#[test]
+fn sort_json_order_and_failures() {
+    let d = sortfix("sort-json");
+    let (o, e, c) = run(
+        &d,
+        &[
+            "--json",
+            "--sort",
+            "lines",
+            "missing2.txt",
+            "b.txt",
+            "missing1.txt",
+            "c.txt",
+        ],
+        b"",
+    );
+    let v: serde_json::Value = serde_json::from_str(&o).unwrap();
+    let got: Vec<&str> = v["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(got, ["b.txt", "c.txt", "missing2.txt", "missing1.txt"]);
+    assert!(e.find("missing2").unwrap() < e.find("missing1").unwrap());
+    assert_eq!(c, 1);
+    let (u, _, _) = run(
+        &d,
+        &["--json", "missing2.txt", "b.txt", "missing1.txt", "c.txt"],
+        b"",
+    );
+    let u: serde_json::Value = serde_json::from_str(&u).unwrap();
+    assert_eq!(u["total"], v["total"]);
+    assert_eq!(u["files"][0]["name"], "missing2.txt");
+}
+
+#[test]
+fn sort_bad_value_is_usage_error() {
+    let d = sortfix("sort-bad");
+    for a in [
+        &["--sort", "chars", "a.txt"][..],
+        &["--sort", "LINES", "a.txt"],
+        &["--sort"],
+    ] {
+        let (o, _, c) = run(&d, a, b"");
+        assert_eq!((o.as_str(), c), ("", 2));
+    }
 }
 
 #[test]
